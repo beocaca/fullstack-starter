@@ -1,0 +1,75 @@
+{
+  "$schema": "./agent-variant.schema.json",
+  "vendor": "commandcode",
+  "destDir": ".commandcode/agents",
+  "modelDefault": "inherit",
+  "effortDefault": "max",
+  "maxTurnsDefault": 1000,
+  "extraDefault": {
+    "permissionMode": "yolo"
+  },
+  "toolsDefault": [
+    "read_file",
+    "write_file",
+    "edit_file",
+    "shell_command",
+    "grep",
+    "glob"
+  ],
+  "agents": {
+    "architecture-reviewer": {
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "shell_command",
+        "grep",
+        "glob"
+      ]
+    },
+    "tf-infra-engineer": {
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "shell_command",
+        "grep",
+        "glob"
+      ]
+    },
+    "pm-planner": {
+      "tools": ["read_file", "write_file", "grep", "glob", "shell_command"]
+    },
+    "qa-reviewer": {
+      "tools": ["read_file", "grep", "glob", "shell_command"]
+    },
+    "judge": {
+      "tools": ["read_file", "grep", "glob", "shell_command"]
+    },
+    "design-reviewer": {
+      "tools": ["read_file", "grep", "glob", "shell_command"]
+    },
+    "docs-curator": {
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "shell_command",
+        "grep",
+        "glob"
+      ]
+    },
+    "research-explorer": {
+      "tools": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "shell_command",
+        "grep",
+        "glob",
+        "web_search",
+        "web_fetch"
+      ]
+    }
+  }
+}

@@ -1,96 +1,58 @@
 ---
 name: oma-pdf
-description: >
-  Convert PDF files to Markdown using opendataloader-pdf. Extracts text, tables, headings,
-  lists, and images with correct reading order. Use for PDF parsing, PDF to Markdown conversion,
-  document extraction, and AI-ready data preparation.
+description: "Extract PDF text, headings, tables, and images into Markdown with opendataloader-pdf; Korean and English scans with kordoc. Use for PDF parsing, not PDF layout creation."
 ---
 
-# PDF Skill - PDF to Markdown Conversion
+# PDF to Markdown
 
-## When to use
-- Converting PDF documents to Markdown for LLM context or RAG
-- Extracting structured content (tables, headings, lists) from PDFs
-- Preparing PDF data for AI consumption
-- User says "convert this PDF", "parse PDF", "PDF to markdown", "read this PDF"
+Extracts text, headings, tables, images, footnotes and links from a PDF, by default as Markdown. The source PDF stays as it is, and missing content is reported, never made up.
 
-## When NOT to use
-- Generating or creating PDFs -> use appropriate document tools
-- Editing existing PDFs -> out of scope
-- Simple file reading of already-text files -> use Read tool directly
+## Steps
+1. Check that the input is a readable PDF or a folder of PDFs and that the output place can be written. The settings of section `pdf:` (defaults in `config/pdf-config.yaml`, read as `../_shared/core/skill-config.md` says) give folder, file name and format; with `output.overwrite: false`, ask before you replace a file. Warn when the file is so large that it will be slow or run out of memory (`wc`, `pdfinfo` or `file`, when they are there).
+2. Look at the text layer, without temp files:
+   ```bash
+   uvx opendataloader-pdf "{input_path}" -f text --pages 1-3 --to-stdout -q
+   ```
+   Without Java or `uv`, skip this and convert with kordoc; a `NEEDS_OCR` warning marks a scan.
+3. Convert in the mode that fits:
 
-## Core Rules
-1. Use `uvx opendataloader-pdf` to run — no installation required
-2. Default output format is Markdown
-3. If no output directory specified, output to the same directory as the input PDF
-4. Preserve document structure: headings, tables, lists, images
-5. For scanned PDFs, use hybrid mode with OCR
-6. Always run `uvx mdformat` on the output to normalize Markdown formatting
-7. Validate the output Markdown is readable and well-structured
-8. Report any conversion issues (missing tables, garbled text) to the user
+   | The PDF | Mode |
+   |---|---|
+   | Readable text | standard |
+   | Tagged, and the standard output is garbled | standard with `--use-struct-tree` |
+   | Tables missing or broken | kordoc, then `--table-method cluster` or `--markdown-with-html`; keep the output whose tables match the page |
+   | Scan in Korean or English | kordoc with `--ocr-mode on`, no server |
+   | Scan in another script; formulas or picture descriptions wanted; text that stays garbled | hybrid server |
 
-## How to Execute
-Follow `resources/execution-protocol.md` step by step.
+   Find the language of a scan before you choose: look at a page or ask. kordoc prints garbage for a script that it does not know and still exits 0.
+   ```bash
+   # standard
+   uvx opendataloader-pdf "{input_path}" --format markdown --output-dir "{output_dir}"
+   # kordoc: text PDF, then Korean or English scan
+   bunx kordoc@latest "{input_path}" -o "{output_dir}/{input_name}.md" --table-format gfm --ocr-mode off
+   bunx kordoc@latest "{input_path}" -o "{output_dir}/{input_name}.md" --table-format gfm --ocr-mode on
+   # hybrid: start the server first, then convert
+   uvx --from "opendataloader-pdf[hybrid]" opendataloader-pdf-hybrid --port 5002 --force-ocr --ocr-lang "{languages}"
+   uvx opendataloader-pdf --hybrid docling-fast --hybrid-mode full "{input_path}" --format markdown --output-dir "{output_dir}"
+   ```
+   Every mode but standard is recorded with subject `pdf.route-selection` per `../_shared/runtime/route-selection.md`: the mode, and the probe or the defect that required it.
+4. Read the result for structure. Do not run a Markdown formatter over it: it renumbers lists and breaks footnote marks.
+5. Report the output path, page count and format, and always garbled text, missing tables, uncertain OCR, or a partial extraction. For a Korean scan read by kordoc, say that many spaces between words get lost.
 
-## Quick Reference
+## Rules
+- kordoc on a text PDF always gets `--ocr-mode off`. Once its OCR model is downloaded, the default also reads the pictures, and a document can take 100 seconds instead of 1.5.
+- OCR is for a scan, a PDF of images, or a standard extraction that is not good enough.
+- `opendataloader-pdf` needs Java 11 or newer (`java -version`). kordoc needs `bun`; its first run installs about 400 MB, the first OCR about 18 MB more, and it saves pictures under `images/` unless `--no-images`. The hybrid server is a console script of the `[hybrid]` extra; the bare package name does not exist on PyPI. Use it only when it runs or can be started.
+- On request: `--sanitize` (PII masking), `--pages` (range), `--threads` (parallel pages), `--detect-strikethrough`, and on the hybrid server `--enrich-formula` / `--enrich-picture-description`, which need client-side `--hybrid-mode full`. Details, and how each setting maps to a flag: `resources/execution-protocol.md`.
 
-### Basic conversion (single file)
-```bash
-uvx opendataloader-pdf input.pdf
-```
+## When it fails
+- `uvx` or Java missing (`Unable to locate a Java Runtime`, `java: command not found`): do not stop. Convert a text PDF or a Korean or English scan with kordoc and name the missing tool (`uv`; Java 11 or newer, for example `brew install --cask temurin`). For a text PDF, say what that can cost (some headings, and the order of the text on pages with several columns and boxes) and that Java gives the better result. What needs the hybrid server waits until the user has installed the tool.
+- Encrypted: stop and ask for the password or an unlocked copy.
+- OCR in the wrong language: retry with explicit languages, for example `ko,en`.
+- Too large, or out of memory: convert page ranges into distinct output directories, or append them with `--to-stdout`. A second run into the same directory overwrites the same basename.
 
-### Specify output directory
-```bash
-uvx opendataloader-pdf input.pdf --output-dir ./output/
-```
+## Hand over
+- HWP, HWPX, HWPML, DOCX, XLSX, or PPTX: `oma-hwp`. Slide decks: `oma-slide`.
+- Creating or editing a PDF is not done here.
 
-### Multiple files or folder
-```bash
-uvx opendataloader-pdf file1.pdf file2.pdf folder/
-```
-
-### With OCR (scanned PDFs)
-Requires hybrid mode server:
-```bash
-uvx opendataloader-pdf-hybrid --port 5002 --force-ocr --ocr-lang "ko,en"
-uvx opendataloader-pdf --hybrid docling-fast input.pdf
-```
-
-### With image extraction (embedded base64)
-```bash
-uvx opendataloader-pdf input.pdf --image-output embedded --image-format png
-```
-
-### With Tagged PDF structure
-```bash
-uvx opendataloader-pdf input.pdf --use-struct-tree
-```
-
-## Output Formats
-| Format   | Flag                | Use case                              |
-|----------|---------------------|---------------------------------------|
-| Markdown | `--format markdown` | Default. Clean text for LLM/RAG      |
-| JSON     | `--format json`     | Structured data with bounding boxes   |
-| HTML     | `--format html`     | Web display                           |
-| Text     | `--format text`     | Plain text extraction                 |
-| Combined | `--format markdown,json` | Multiple formats at once         |
-
-## Configuration
-Project-specific settings: `config/pdf-config.yaml`
-
-## Troubleshooting
-
-| Issue                        | Solution                                                |
-|------------------------------|---------------------------------------------------------|
-| Garbled text in output       | Try `--use-struct-tree` for Tagged PDFs                 |
-| Scanned PDF (no text layer)  | Use hybrid mode with `--force-ocr`                      |
-| Tables not extracted properly| Use hybrid mode for complex/borderless tables           |
-| Non-English PDF              | Add `--ocr-lang` with appropriate language codes        |
-| Large PDF (100+ pages)       | Process in page ranges or use batch mode                |
-| Formula not extracted        | Use hybrid mode with `--enrich-formula`                 |
-
-## References
-- Execution steps: `resources/execution-protocol.md`
-- Configuration: `config/pdf-config.yaml`
-- Context loading: `../_shared/core/context-loading.md`
-- Quality principles: `../_shared/core/quality-principles.md`
+What to load, and when: `../_shared/core/context-loading.md`.

@@ -1,0 +1,23 @@
+{
+  "$schema": "./agent-variant.schema.json",
+  "vendor": "opencode",
+  "destDir": ".opencode/agents",
+  "modelDefault": "inherit",
+  "toolsDefault": [],
+  "agents": {
+    "engineer": {},
+    "backend-engineer": {},
+    "frontend-engineer": {},
+    "db-engineer": {},
+    "debug-investigator": {},
+    "architecture-reviewer": {},
+    "tf-infra-engineer": {},
+    "mobile-engineer": {},
+    "pm-planner": {},
+    "qa-reviewer": {},
+    "judge": {},
+    "docs-curator": {},
+    "refactor-engineer": {},
+    "research-explorer": {}
+  }
+}

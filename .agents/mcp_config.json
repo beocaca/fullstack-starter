@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "oma-code": {
+      "command": "oma-code",
+      "args": [
+        "mcp"
+      ]
+    },
+    "aside": {
+      "command": "aside",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

@@ -1,25 +1,11 @@
 # Debug Agent - Execution Protocol
 
-## Step 0: Prepare
-1. **Assess difficulty** — see `../_shared/core/difficulty-guide.md`
-   - **Simple**: Skip to Step 3 | **Medium**: All 4 steps | **Complex**: All steps + checkpoints
-2. **Check lessons** — read your domain section in `../_shared/core/lessons-learned.md`
-3. **Clarify requirements** — follow `../_shared/core/clarification-protocol.md`
-   - Check **Uncertainty Triggers**: security/auth related bugs, existing code conflict potential?
-   - Determine level: LOW → proceed | MEDIUM → present options | HIGH → ask immediately
-4. **Use reasoning templates** — for Complex bugs, use `../_shared/core/reasoning-templates.md` (hypothesis loop, execution trace)
-5. **Budget context** — follow `../_shared/core/context-budget.md` (use find_symbol, not read_file)
-
-**⚠️ Intelligent Escalation**: When uncertain, escalate early. Don't blindly proceed.
-
-Follow these steps in order (adjust depth by difficulty).
+## Preparation
+Use the task's scope, existing project conventions, and acceptance criteria. Follow `../../_shared/core/execution-policy.md` when it has not already been supplied. Read only references needed by the selected operation; consult lessons or recovery guides for an observed issue. Expand planning depth only when the change requires it.
 
 ## Step 1: Understand
 - Gather: What happened? What was expected? Error messages? Steps to reproduce?
-- Read relevant code using Serena:
-  - `find_symbol("functionName")`: Locate the failing function
-  - `find_referencing_symbols("Component")`: Find all callers
-  - `search_for_pattern("error pattern")`: Find similar issues
+- Read relevant code as `../../_shared/core/code-intelligence.md` says: locate the failing function, find callers, and search similar issues
 - Classify: logic bug, runtime error, performance issue, security flaw, or integration failure
 
 ## Step 2: Reproduce & Diagnose
@@ -30,22 +16,30 @@ Follow these steps in order (adjust depth by difficulty).
   - Race condition?
   - Missing validation?
   - Wrong assumption about data shape?
-- Check `resources/common-patterns.md` for known patterns
+- For a regression, find the commit that introduced it with `git bisect`
+- For a bug in the UI, reproduce it in the browser (§Browser Checks)
+
+Before fixing a confirmed cause in an active OMA debug workflow, record `debug.root-cause` with the actual causal mechanism, selected remedy, bug/reproduction revision as `instanceId`, and reproduction/trace evidence. Verify the same instance using the command pair in `.agents/skills/debug/SKILL.md`; a matching subject from an older diagnosis is insufficient.
 
 ## Step 3: Fix & Test
-- Apply minimal fix that addresses the root cause
 - Write a regression test that:
   - Fails without the fix
   - Passes with the fix
-  - Covers the specific edge case
-- Check for similar patterns elsewhere: `search_for_pattern("same_bug_pattern")`
-- If found, fix proactively or report them
+  - Covers the specific condition that triggers the bug
+- **When the user or the active workflow asks for checks, run the regression test before applying the fix where feasible**: record the failing output (RED), apply the minimal fix, record the pass (GREEN), and include both in the answer, result file, or bug report (see `../../_shared/core/test-approach.md` §Debug parity). Otherwise give the command and report the test as not run
+- Apply the minimal fix that addresses the root cause, without unrelated changes
+- Handle the edge cases of the changed code: null, empty, boundary values
+- Introduce no SQL injection, XSS, or auth bypass, and expose no sensitive data in error messages or logs
+- Search the project for the same bug pattern. Fix or report what you find, and say when a systemic cause needs an architectural fix
 
-## Step 4: Document & Verify
-- Run `resources/checklist.md` items
-- Save bug report to `.agents/results/bugs/` using `resources/bug-report-template.md`
-- Include: root cause, fix, prevention advice
-- Verify no regressions in related functionality
+## Step 4: Hand Over
+- State in the answer: root cause, fix, changed files, test, residual risk, prevention advice
+- Save a bug report to `.agents/results/bugs/` from `resources/bug-report-template.md` when the user or the active workflow asks for one, or for a CRITICAL/HIGH bug
+- Review related functionality for regressions. Run broader suites only when the user or the active workflow requires it; otherwise report them as not run
+- Route work that falls outside the fix to its owner per `../../_shared/core/skill-routing.md`
+
+## Browser Checks
+Browser verification uses the browsers selected in `mcp.devtools_browsers`: Aside (`aside`, default), Chrome DevTools MCP (`chrome`), Firefox DevTools MCP (`firefox`), and ego lite (`ego`). Multiple selections are supported; use `oma update mcp` to change them. For an MCP selection, discover the selected server’s actual tools before use; tool names and capabilities differ between servers. ego lite has no MCP server: run `ego-browser skill` and follow the guide it prints for the installed version; if `ego-browser` is missing, report it instead of installing ego lite. An empty selection disables browser verification; report any unverified UI checks.
 
 ## On Error
 See `resources/error-playbook.md` for recovery steps.

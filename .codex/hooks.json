@@ -4,10 +4,11 @@
       {
         "hooks": [
           {
-            "name": "keyword-detector",
+            "name": "oma-hook-UserPromptSubmit",
             "type": "command",
-            "command": "\"/Users/gracefullight/.local/share/mise/installs/bun/1.3.11/bin/bun\" .codex/hooks/keyword-detector.ts",
-            "timeout": 5
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'UserPromptSubmit'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'UserPromptSubmit'",
+            "timeout": 21
           }
         ]
       }
@@ -16,10 +17,11 @@
       {
         "hooks": [
           {
-            "name": "persistent-mode",
+            "name": "oma-hook-Stop",
             "type": "command",
-            "command": "\"/Users/gracefullight/.local/share/mise/installs/bun/1.3.11/bin/bun\" .codex/hooks/persistent-mode.ts",
-            "timeout": 5
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'Stop'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'Stop'",
+            "timeout": 40
           }
         ]
       }
@@ -28,13 +30,54 @@
       {
         "hooks": [
           {
-            "name": "test-filter",
+            "name": "oma-hook-PreToolUse",
             "type": "command",
-            "command": "\"/Users/gracefullight/.local/share/mise/installs/bun/1.3.11/bin/bun\" .codex/hooks/test-filter.ts",
-            "timeout": 5
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'PreToolUse' --matcher 'Bash|apply_patch|Edit|Write'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'PreToolUse' --matcher 'Bash|apply_patch|Edit|Write'",
+            "timeout": 28
           }
         ],
-        "matcher": "Bash"
+        "matcher": "Bash|apply_patch|Edit|Write"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "name": "oma-hook-PostToolUse",
+            "type": "command",
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'PostToolUse' --matcher 'Bash|apply_patch|Edit|Write'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'PostToolUse' --matcher 'Bash|apply_patch|Edit|Write'",
+            "timeout": 19
+          }
+        ],
+        "matcher": "Bash|apply_patch|Edit|Write"
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "name": "oma-hook-SubagentStart",
+            "type": "command",
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'SubagentStart'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'SubagentStart'",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "name": "oma-hook-SubagentStop",
+            "type": "command",
+            "command": "'.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'SubagentStop'",
+            "commandWindows": "bash -- '.codex/hooks/oma-hook.sh' --vendor 'codex' --event 'SubagentStop'",
+            "timeout": 8
+          }
+        ]
       }
     ]
   }

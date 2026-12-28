@@ -3,14 +3,14 @@
   "title": "Agent Variant Configuration",
   "description": "Configuration for vendor-specific agent generation from core agent prompts",
   "type": "object",
-  "required": ["vendor", "destDir", "modelDefault", "toolsDefault", "protocolPath", "agents"],
+  "required": ["vendor", "destDir", "modelDefault", "toolsDefault", "agents"],
   "properties": {
     "$schema": {
       "type": "string"
     },
     "vendor": {
       "type": "string",
-      "description": "The target CLI vendor name (e.g., claude, codex, gemini)"
+      "description": "The target CLI vendor name (e.g., claude, codex, kiro)"
     },
     "destDir": {
       "type": "string",
@@ -20,9 +20,18 @@
       "type": "string",
       "description": "The default AI model to use for this vendor's agents"
     },
+    "effortDefault": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "description": "The default reasoning effort for this vendor's agents"
+    },
     "maxTurnsDefault": {
       "type": "integer",
       "description": "The default maximum number of turns allowed for agents"
+    },
+    "extraDefault": {
+      "type": "object",
+      "description": "Vendor-specific frontmatter fields written to every agent; an agent's own extra overrides them"
     },
     "toolsDefault": {
       "oneOf": [
@@ -35,10 +44,6 @@
         }
       ],
       "description": "The default set of tools (abstract or vendor-specific) for agents"
-    },
-    "protocolPath": {
-      "type": "string",
-      "description": "The path to the vendor-specific execution protocol markdown file"
     },
     "agents": {
       "type": "object",
@@ -65,7 +70,7 @@
           },
           "effort": {
             "type": "string",
-            "enum": ["low", "medium", "high"]
+            "enum": ["low", "medium", "high", "xhigh", "max", "ultra"]
           },
           "extra": {
             "type": "object",

@@ -1,123 +1,84 @@
-# Memory Protocol (CLI Mode)
+# Notes of a Run
 
-> **Note**: This file documents the default (Serena/MCP) memory protocol. Vendor-specific execution protocols are injected automatically by `oma agent:spawn` from `execution-protocols/{vendor}.md`.
+Files through which the agents of one run tell each other what they do. Whoever goes on with an interrupted run reads them first and starts at the first step without a result. What proves that a task is done is its receipt (`result-contract.md`).
 
-When running as a CLI subagent, follow this protocol.
+| File | Who writes it | When |
+|---|---|---|
+| `session-{workflow}-{sessionId}.md` | coordinator | at the start, and after each step or phase; the reason when one does not apply |
+| `task-board-{sessionId}.md` | coordinator | when the state of a task changes |
+| `progress-{agentId}-{taskId}-{runId}-{sessionId}.md` | that agent | when something changed: a finished part, a blocker, another approach |
+| `lessons-{sessionId}.md` | coordinator | when a cause is worth knowing next time (`../conditional/experiments.md`) |
+| `experiment-ledger-{sessionId}.md` | coordinator, from the results of the agents | for an experiment (`../conditional/experiments.md`) |
+| `.agents/results/result-{agentId}-{taskId}-{runId}-{sessionId}.md` | that agent; `oma agent spawn` for one with `--read-only` | once, at the end, also after a failure |
 
-## Tool Reference
+Everyone may read a file, only its owner writes it. Inside Orca there is no task board and no progress file, because Orca keeps the state of the tasks.
 
-Tool names are configurable via `mcp.json → memoryConfig.tools`:
-- `[READ]` → default: `read_memory`
-- `[WRITE]` → default: `write_memory`
-- `[EDIT]` → default: `edit_memory`
-- `[LIST]` → default: `list_memories`
-- `[DELETE]` → default: `delete_memory`
+## Where and how
 
-Memory base path is configurable via `memoryConfig.basePath` (default: `.serena/memories`).
+- The reports are always in `.agents/results/`, the other files in `memoryConfig.basePath` of `.agents/mcp.json` (default `.agents/state/memories/`). Both folders are at the root of the project, also in a monorepo. Create them when they are missing.
+- Use the file tools that `memoryConfig.tools` names (default `Read`, `Write`, `Edit`). The `.mcp.json` at the root of the repository is another file: it lists MCP servers for Claude Code.
+- `{sessionId}` is the id of the run (below). `{taskId}` comes from the plan and `{runId}` from `oma agent begin` or `oma agent spawn`. A run without them takes ids of its own; the workspace or the agent alone never names a file.
+- Do not move or rename the claim at `claimPath`, and do not edit a receipt. Finish a file before a claim names it as an artifact, because the receipt holds its hash.
+- Older reports in the notes folder or in `.serena/memories/` stay readable until `oma docs migrate` moves them. Write new ones only to `.agents/results/`.
 
----
+## The id of a run
 
-## Path Resolution (CRITICAL)
+One `{sessionId}` names all of a run: its decisions, notes, plan, agent runs and reports. `/work`, `/ultrawork` and `/oma-mode` take the first of these:
 
-All result, progress, and state files MUST be written to the **project root** — never to a subdirectory.
+1. The id that the caller passed.
+2. To go on with a run that stopped halfway, after a compaction or in a new session: the id of its notes. `session-{workflow}-{sessionId}.md` holds the request of its run.
+3. The `sid` of the newest `[OMA STATE SNAPSHOT]` with the reason `workflow of this chat`. A snapshot with another reason can name the run of another chat.
+4. Without such a snapshot, a new one in the form `YYYYMMDD-HHmmss`, without a prefix.
 
-- **Session-scoped naming**: when running under an orchestration session, append session ID as suffix:
-  - `result-{agent-id}-{sessionId}.md`
-  - `progress-{agent-id}-{sessionId}.md`
-- **Manual (non-orchestrated) runs**: no suffix — `result-{agent-id}.md`
+When a plan or notes under the id of 3 or 4 are for another goal, as after a second `/work` in one chat, add `-2`, then `-3`, and so on. A plan that `/work` loads brings its own id (`work.md`, step 2).
 
-## On Start
+Every other workflow takes the id that the caller passed, or else one in the form of 4.
 
-1. `[READ]("task-board.md")` to confirm your assigned task
-2. `[WRITE]("progress-{agent-id}[-{sessionId}].md", initial progress entry)` with Turn 1 status
+## Task board
 
-## During Execution
+The text and the criteria of a task stand in the plan, its state stands here.
 
-- Every 3-5 turns: `[EDIT]("progress-{agent-id}[-{sessionId}].md")` to append a new turn entry
-- Include: action taken, current status, files created/modified
+```markdown
+# Task Board
+## Session: 20261225-101500
 
-## On Completion
-
-- `[WRITE]("result-{agent-id}[-{sessionId}].md")` with final result including:
-  - Status: `completed` or `failed`
-  - Summary of work done
-  - Files created/modified
-  - Acceptance criteria checklist
-
-## On Failure
-
-- Still create `result-{agent-id}[-{sessionId}].md` with Status: `failed`
-- Include detailed error description and what remains incomplete
-
----
-
-## Experiment Tracking (Optional Extension)
-
-When a workflow activates Quality Score measurement (see `../conditional/quality-score.md`), agents record experiments using the same memory tools.
-
-### Experiment Ledger Location
-
-The ledger follows the same path convention as other memory files:
-- **MCP mode**: `[WRITE]("experiment-ledger.md", ...)` → stored at `{memoryConfig.basePath}/experiment-ledger.md`
-- **File-based mode** (Claude protocol): `.agents/results/experiment-ledger.md`
-
-### Recording an Experiment
-
-After each measurable change, append a row:
-
-```
-[EDIT]("experiment-ledger.md", append experiment row)
+### task-1
+- **Agent**: backend
+- **Status**: pending | in_progress | completed | partial | blocked | failed
+- **Run**: {runId}
+- **References**: oma-backend, oma-db (the API changes the table of the users)
 ```
 
-Row format: `| # | Phase | Agent | Hypothesis | Score Before | Score After | Delta | Decision |`
+## Progress and report
 
-### Who Records
+```markdown
+# Progress: backend
+## Task: task-1
 
-| Situation | Recorder |
-|-----------|----------|
-| IMPL baseline | Orchestrator (inline) |
-| Post-VERIFY / Post-REFINE | QA or Debug agent (via memory tools) |
-| Exploration experiments | Orchestrator (inline, after scoring) |
-| Final summary | Orchestrator (at session end) |
-
-See `../conditional/experiment-ledger.md` for full format and analysis protocol.
-
----
-
-## Example with Default Tools (Serena)
-
-```python
-# On Start
-read_memory("task-board.md")
-write_memory("progress-backend-session-20260405-100835.md", initial_content)
-
-# During Execution
-edit_memory("progress-backend-session-20260405-100835.md", turn_update)
-
-# On Completion
-write_memory("result-backend-session-20260405-100835.md", final_result)
+### Sign-up and sign-in
+- **Status**: in_progress
+- **Files**: app/models/user.py, app/api/auth.py
+- **Next**: rate limit
 ```
 
-## Example with Custom Tools
+```markdown
+# Result: backend
+## Task: task-1
+## Status: partial
 
-If `memoryConfig.tools` is configured differently:
+## Summary
+Sign-up and sign-in with JWT. Passwords are hashed with Argon2id. The rate limit is missing.
 
-```json
-{
-  "memoryConfig": {
-    "tools": {
-      "read": "fs_read",
-      "write": "fs_write",
-      "edit": "fs_patch"
-    }
-  }
-}
+## Files
+- `app/api/auth.py` (new)
+
+## Acceptance criteria
+- [x] POST /api/auth/login returns access and refresh tokens
+- [x] Passwords are hashed with Argon2id
+- [ ] Rate limit on the sign-in
+
+## Open
+- The rate limit needs Redis, and the project has none. Decision needed.
 ```
 
-Then use:
-```python
-fs_read("task-board.md")
-fs_write("progress-backend-session-20260405-100835.md", initial_content)
-fs_patch("progress-backend-session-20260405-100835.md", turn_update)
-fs_write("result-backend-session-20260405-100835.md", final_result)
-```
+`## Status:` is `completed`, `partial`, `blocked` or `failed`. It is `completed` only when every criterion is met as the plan states it.

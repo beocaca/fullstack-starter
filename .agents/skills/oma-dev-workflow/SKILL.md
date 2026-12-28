@@ -1,240 +1,51 @@
 ---
 name: oma-dev-workflow
-description: Use when setting up or optimizing developer workflows in a monorepo, managing mise tasks, git hooks, CI/CD pipelines, database migrations, or release automation. Invoke for development environment setup, build automation, testing workflows, and release coordination.
+description: "Configure development tasks, git hooks, CI/CD, or release automation. Use when creating or fixing a repository development workflow."
 ---
 
-# Dev Workflow - Monorepo Task Automation Specialist
+# Development workflow
 
-## When to use
+For tasks in `mise`, linters and type checks, Git hooks, CI/CD, code generation and releases of a repository.
+The code of the product belongs to `oma-backend`, `oma-frontend` or `oma-mobile`, the design of a schema to `oma-db`. `/stack-set` detects and records the stack; this skill sets up the tools and wires tasks and CI, and the domain skills use the verification commands that result.
 
-- Running development servers for monorepo with multiple applications
-- Executing lint, format, typecheck across multiple apps in parallel
-- Managing database migrations and schema changes
-- Generating API clients or code from schemas
-- Building internationalization (i18n) files
-- Executing production builds and deployment preparation
-- Running parallel tasks in monorepo context
-- Setting up pre-commit validation workflows
-- Troubleshooting mise task failures or configuration issues
-- Optimizing CI/CD pipelines with mise
+## Steps
+1. Find the affected apps and packages and what the workflow has to do. Read their manifests, lockfiles, tool configs, `mise.toml`, CI, hooks, env patterns, and any `stack/stack.yaml`. `mise tasks --all` lists the commands that exist; read the definitions. Decide which tasks can run in parallel and which must be sequential.
+2. For setup or tool changes, load the tooling profiles you need (see References). Add missing dependencies, settings, and tasks with the detected package manager; keep the tools and commands that are there, and use language defaults only where configuration is missing. When only checks are asked for, install and replace nothing.
+   Recommend **Varlock** for environment variables, also in new projects, with a versioned `.env.schema` for each app. When it is adopted for application configuration, the Terraform commands and their secret injection stay unless the user requests a Terraform integration. Load mise basics for schema examples, validation, and staged secret scanning; existing environment integrations stay unless a migration is requested.
+3. Expose the checks that apply as `lint`, `format:check`, and `typecheck`; keep the mutating `format` separate. A `check` task can join checks that write nothing. Connect an existing stack `verify.syntax.cmd` to that task without adding unsupported schema keys; keep `verify.tests` and domain-specific scans.
+4. For hooks and CI, load the validation pipeline. Provision locked local tools first, keep the existing hook manager or offer hk when there is none, and connect commitlint to the local `commit-msg` hook. Staged lint stays on pre-commit; the whole affected app is typechecked on the push gate when commit time is the constraint. CI runs app checks and tests; integration tests stay out of default hooks and required CI (Guardrail 19).
+5. When the user or the active workflow asks for validation, run the configured `mise run check`, or the `lint`, `format:check`, and `typecheck` tasks that apply, plus the relevant hermetic tests, each underlying checker once. In a configured monorepo use `mise run //{path}:{task}`, and typecheck the complete affected app rather than single files. Do not start Docker or external services for it. Before you start it again, follow the repeated-run guidance of the validation pipeline. Otherwise name these commands in the result.
+6. Report the tools and commands, each check with status, duration and failure, checks that were not available or do not apply, and the next steps. Check exit codes, logs, generated artifacts, and CI compatibility first. Builds remain subject to the execution policy.
 
-## When NOT to use
-
-- Database schema design or query tuning -> use DB Agent
-- Backend API implementation -> use Backend Agent
-- Frontend UI implementation -> use Frontend Agent
-- Mobile development -> use Mobile Agent
-
-## Core Rules
-
-1. Always use `mise run` tasks instead of direct package manager commands
-2. Run `mise install` after pulling changes that might update runtime versions
-3. Use parallel tasks (`mise run lint`, `mise run test`) for independent operations
-4. Run lint/test only on apps with changed files (`lint:changed`, `test:changed`)
-5. Validate commit messages with commitlint before committing
-6. Run pre-commit validation pipeline for staged files only
-7. Configure CI to skip unchanged apps for faster builds
-8. Check `mise tasks --all` to discover available tasks before running
-9. Verify task output and exit codes for CI/CD integration
-10. Document task dependencies in mise.toml comments
-11. Use consistent task naming conventions across apps
-12. Enable mise in CI/CD pipelines for reproducible builds
-13. Pin runtime versions in mise.toml for consistency
-14. Test tasks locally before committing CI/CD changes
-15. Never use direct package manager commands when mise tasks exist
-16. Never modify mise.toml without understanding task dependencies
-17. Never skip `mise install` after toolchain version updates
-18. Never run dev servers without checking port availability first
-19. Never commit without running validation on affected apps
-20. Never ignore task failures - always investigate root cause
-21. Never hardcode secrets in mise.toml files
-22. Never assume task availability - always verify with `mise tasks`
-23. Never run destructive tasks (clean, reset) without confirmation
-24. Never skip reading task definitions before running unfamiliar tasks
-
-## Technical Guidelines
-
-### Prerequisites
-
-```bash
-# Install mise
-curl https://mise.run | sh
-
-# Activate in shell
-echo 'eval "$(~/.local/bin/mise activate)"' >> ~/.zshrc
-
-# Install all runtimes defined in mise.toml
-mise install
-
-# Verify installation
-mise list
-```
-
-### Project Structure (Monorepo)
-
-```
-project-root/
-├── mise.toml            # Root task definitions
-├── apps/
-│   ├── api/            # Backend application
-│   │   └── mise.toml   # App-specific tasks
-│   ├── web/            # Frontend application
-│   │   └── mise.toml
-│   └── mobile/         # Mobile application
-│       └── mise.toml
-├── packages/
-│   ├── shared/         # Shared libraries
-│   └── config/         # Shared configuration
-└── scripts/            # Utility scripts
-```
-
-### Task Syntax
-
-**Root-level tasks:**
-```bash
-mise run lint        # Lint all apps (parallel)
-mise run test        # Test all apps (parallel)
-mise run dev         # Start all dev servers
-mise run build       # Production builds
-```
-
-**App-specific tasks:**
-```bash
-# Syntax: mise run //{path}:{task}
-mise run //apps/api:dev
-mise run //apps/api:test
-mise run //apps/web:build
-```
-
-### Common Task Patterns
-
-| Task Type | Purpose | Example |
-|-----------|---------|---------|
-| `dev` | Start development server | `mise run //apps/api:dev` |
-| `build` | Production build | `mise run //apps/web:build` |
-| `test` | Run test suite | `mise run //apps/api:test` |
-| `lint` | Run linter | `mise run lint` |
-| `format` | Format code | `mise run format` |
-| `typecheck` | Type checking | `mise run typecheck` |
-| `migrate` | Database migrations | `mise run //apps/api:migrate` |
-
-### Reference Guide
-
-| Topic | Resource File | When to Load |
-|-------|---------------|--------------|
-| Validation Pipeline | `resources/validation-pipeline.md` | Git hooks, CI/CD, change-based testing |
-| Database & Infrastructure | `resources/database-patterns.md` | Migrations, local Docker infra |
-| API Generation | `resources/api-workflows.md` | Generating API clients |
-| i18n Patterns | `resources/i18n-patterns.md` | Internationalization |
-| Release Coordination | `resources/release-coordination.md` | Versioning, changelog, releases |
-| Troubleshooting | `resources/troubleshooting.md` | Debugging issues |
-
-### Task Dependencies
-
-Define dependencies in `mise.toml`:
-
-```toml
-[tasks.build]
-depends = ["lint", "test"]
-run = "echo 'Building after lint and test pass'"
-
-[tasks.dev]
-depends = ["//apps/api:dev", "//apps/web:dev"]
-```
-
-### Parallel vs Sequential Execution
-
-**Parallel (independent tasks):**
-```bash
-# Runs all lint tasks simultaneously
-mise run lint
-```
-
-**Sequential (dependent tasks):**
-```bash
-# Runs in order: lint → test → build
-mise run lint && mise run test && mise run build
-```
-
-**Mixed approach:**
-```bash
-# Start dev servers in background
-mise run //apps/api:dev &
-mise run //apps/web:dev &
-wait
-```
-
-### Environment Variables
-
-Common patterns for monorepo env vars:
-
-```bash
-# Database
-DATABASE_URL=postgresql://user:pass@localhost:5432/db
-
-# Cache
-REDIS_URL=redis://localhost:6379/0
-
-# API
-API_URL=http://localhost:8000
-
-# Frontend
-PUBLIC_API_URL=http://localhost:8000
-```
-
-## Output Templates
-
-When setting up development environment:
-1. Runtime installation verification (`mise list`)
-2. Dependency installation commands per app
-3. Environment variable template (.env.example)
-4. Development server startup commands
-5. Common task quick reference
-
-When running tasks:
-1. Command executed with full path
-2. Expected output summary
-3. Duration and success/failure status
-4. Next recommended actions
-
-When troubleshooting:
-1. Diagnostic commands (`mise config`, `mise doctor`)
-2. Common issue solutions
-3. Port/process conflict resolution
-4. Cleanup commands if needed
-
-## Troubleshooting Guide
-
-| Issue | Solution |
-|-------|----------|
-| Task not found | Run `mise tasks --all` to list available tasks |
-| Runtime not found | Run `mise install` to install missing runtime |
-| Task hangs | Check for interactive prompts, use `--yes` if available |
-| Port already in use | Find process: `lsof -ti:PORT` then kill |
-| Permission denied | Check file permissions, try with proper user |
-| Missing dependencies | Run `mise run install` or app-specific install |
-
-## How to Execute
-
-Follow the core workflow step by step:
-1. **Analyze Task Requirements** - Identify which apps are affected and task dependencies
-2. **Check mise Configuration** - Verify mise.toml structure and available tasks
-3. **Determine Execution Strategy** - Decide between parallel vs sequential task execution
-4. **Run Prerequisites** - Install runtimes, dependencies if needed
-5. **Execute Tasks** - Run mise tasks with proper error handling
-6. **Verify Results** - Check output, logs, and generated artifacts
-7. **Report Status** - Summarize success/failure with actionable next steps
-
-## Execution Protocol (CLI Mode)
-
-Vendor-specific execution protocols are injected automatically by `oma agent:spawn`.
-Source files live under `../_shared/runtime/execution-protocols/{vendor}.md`.
+## Guardrails
+1. Use `mise run` tasks instead of direct package manager commands. Discover them with `mise tasks --all`; never assume a task exists
+2. Run `mise install` after pulling changes or toolchain updates that change runtime versions, and when a runtime is missing
+3. Read a task's definition and dependencies before running an unfamiliar task or modifying `mise.toml`
+4. Use parallel tasks (`mise run lint`, `mise run test`) for independent operations. Cap concurrency when a measurement shows more workers slow the same suite
+5. Limit lint and test to the changed scope, and configure CI to skip unchanged apps. Keep a repository selector that already fails closed on shared or unknown paths; do not replace it with the generic affected-checks helper
+6. Validate commit messages with commitlint before committing
+7. The pre-commit pipeline checks staged files only. Never commit past a failing staged lint. Typecheck the whole affected app on the push gate when doing it on every commit would dominate commit time
+8. Check task output and exit codes, and find the root cause of a failure. A skipped run is not a pass: a hook that skips because another check is still running and exits 0 has not validated that push, so stop the previous run that you own, or exit nonzero. Do not hide a gate failure with `|| true`
+9. A selected checker that cannot run is reported as incomplete and its setup repaired within scope; never replace it with a passing placeholder or a build
+10. Document task dependencies in mise.toml comments and use consistent task naming conventions across apps. Enable mise in CI/CD pipelines and pin runtime versions in mise.toml for reproducible runs
+11. Try new or changed tasks locally before committing CI/CD changes that depend on them; checks and builds only when asked for, otherwise name them in the result
+12. Never fetch packages from a Git hook. When a mise task already runs a checker, call that task. A hook running under `mise exec` may call the pinned local binary directly
+13. Check that the port is free before running a dev server; otherwise free it or select another one
+14. Never hardcode secrets in mise.toml files
+15. Never run destructive tasks (clean, reset) without confirmation
+16. Always quote task names containing `:` in mise.toml (`[tasks."lint:changed"]`) — unquoted colons fail TOML parsing
+17. Always set `monorepo_root = true` (plus `[monorepo].config_roots`) in the root mise.toml before using `//path:task` syntax
+18. Keep check tasks non-mutating; run format/fix tasks only within the requested edit scope, and never rewrite unstaged changes from a Git hook
+19. Prefer hermetic tests: do not introduce tests that need Docker, containers (including testcontainers), or external services. If unavoidable, isolate them in a separate opt-in integration task, document the dependency, and keep that task out of `git:pre-commit`, `git:pre-push`, `validate:changed`, and required CI gates
 
 ## References
 
-- Clarification: `../_shared/core/clarification-protocol.md`
-- Difficulty assessment: `../_shared/core/difficulty-guide.md`
-
-## Knowledge Reference
-
-mise, task runner, monorepo, dev server, lint, format, test, typecheck, build, deployment, ci/cd, parallel execution, workflow, automation, tooling
+| Resource | Load when |
+|----------|-----------|
+| [resources/mise-basics.md](resources/mise-basics.md) | Installing mise, monorepo layout and root config, task syntax, Varlock environment schemas and checks |
+| [resources/tooling-profiles.md](resources/tooling-profiles.md) | Configuring or changing Python, JS/TS, Dart/Flutter, Dockerfile, or commitlint tooling |
+| [resources/validation-pipeline.md](resources/validation-pipeline.md) | Git hooks, CI/CD, change-based testing, repeated local validation |
+| [resources/example-task-wiring.md](resources/example-task-wiring.md) | Wiring migrations, optional local Docker infra (not a test dependency), API client generation, or i18n builds into tasks |
+| [resources/release-coordination.md](resources/release-coordination.md) | Versioning, changelog, releases |
+| [resources/troubleshooting.md](resources/troubleshooting.md) | A task is missing, hangs (a prompt, or a dev server that never ends), or fails on runtime, port, or configuration problems |
+| `../_shared/core/clarification-protocol.md` | A missing fact changes the outcome |
