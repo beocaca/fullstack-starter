@@ -1,1 +1,21 @@
-../.agents/mcp.json
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--no-usage-statistics",
+        "--isolated"
+      ]
+    },
+    "oma-code": {
+      "type": "stdio",
+      "command": "oma-code",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

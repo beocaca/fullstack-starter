@@ -1,89 +1,68 @@
 # PM Agent - Examples
 
-## Example 1: Simple TODO App
+Both plans show executable acceptance contracts for a sample project that
+already has Bun test scripts. Before dispatch, replace the sample paths and
+commands with the project's own checks and confirm that they cover the stated
+criteria; they are not toolchain defaults. Keep the injected session ID. The
+other plan fields are in `task-template.json`.
 
-**Input**: "Build a TODO app with JWT authentication"
+## Example 1: Two tasks that run at the same time
 
-**Output**:
+**Input**: "Add email and password login"
+
+Both tasks have the same priority and share one workspace, so each declares
+`inputs`. Without it, a task's checks cover the whole tree, and an edit by the
+other task makes them stale.
+
 ```json
 {
-  "project_name": "TODO App with JWT Auth",
-  "tech_stack": "Resolve from each domain skill's resources/tech-stack.md at planning time",
+  "session_id": "sample-login-plan",
   "tasks": [
     {
       "id": "task-1",
       "agent": "backend",
-      "title": "JWT authentication API",
+      "title": "Login API",
       "priority": 1,
       "dependencies": [],
-      "estimated_complexity": "high",
+      "scope": ["src/api/auth/", "tests/api/"],
+      "inputs": ["src/api", "tests/api", "docs/plans/contracts/login.md", "package.json", "bun.lock"],
+      "task": "Add POST /api/auth/login as docs/plans/contracts/login.md says, with password hashing and the project's rate limit.",
       "acceptance_criteria": [
-        "POST /api/auth/register with email + password",
-        "POST /api/auth/login returns access + refresh tokens",
-        "Password hashed with bcrypt",
-        "Rate limiting: 5/min on login"
-      ]
+        { "id": "AC1", "description": "A wrong password gives 401" },
+        { "id": "AC2", "description": "Too many attempts give 429" }
+      ],
+      "required_checks": [
+        { "id": "check-1", "criteria": ["AC1", "AC2"], "command": ["bun", "run", "test", "--", "tests/api/login.test.ts"], "cwd": "." }
+      ],
+      "test_approach": "tdd"
     },
     {
       "id": "task-2",
-      "agent": "backend",
-      "title": "TODO CRUD API",
+      "agent": "frontend",
+      "title": "Login form",
       "priority": 1,
       "dependencies": [],
+      "scope": ["src/web/auth/", "tests/web/"],
+      "inputs": ["src/web", "tests/web", "docs/plans/contracts/login.md", "package.json", "bun.lock"],
+      "task": "Add the login form against docs/plans/contracts/login.md. Show the error on 401 and 429.",
       "acceptance_criteria": [
-        "CRUD endpoints for /api/todos",
-        "User-scoped (JWT required)",
-        "Pagination on list endpoint"
-      ]
-    },
-    {
-      "id": "task-3",
-      "agent": "frontend",
-      "title": "Login + Register UI",
-      "priority": 1,
-      "dependencies": [],
-      "acceptance_criteria": [
-        "Login and register forms with validation",
-        "JWT token storage",
-        "Redirect to /todos after login"
-      ]
-    },
-    {
-      "id": "task-4",
-      "agent": "frontend",
-      "title": "TODO List UI",
-      "priority": 2,
-      "dependencies": ["task-2", "task-3"],
-      "acceptance_criteria": [
-        "Add, toggle, delete todos",
-        "Loading and empty states",
-        "Responsive design"
-      ]
-    },
-    {
-      "id": "task-5",
-      "agent": "qa",
-      "title": "Security & Performance Review",
-      "priority": 3,
-      "dependencies": ["task-1", "task-2", "task-3", "task-4"],
-      "acceptance_criteria": [
-        "OWASP Top 10 audit passed",
-        "Lighthouse > 90",
-        "No N+1 queries"
+        { "id": "AC1", "description": "A rejected login shows an error and keeps the typed email" }
+      ],
+      "required_checks": [
+        { "id": "check-2", "criteria": ["AC1"], "command": ["bun", "run", "test", "--", "tests/web/login.test.ts"], "cwd": "." }
       ]
     }
   ]
 }
 ```
 
-## Example 2: Feature Addition to Existing App
+## Example 2: A task that waits for another
 
-**Input**: "Add a comment system to the blog posts"
+**Input**: "Add comments to blog posts"
 
-**Output**:
 ```json
 {
-  "project_name": "Blog Comments Feature",
+  "session_id": "sample-comments-plan",
   "tasks": [
     {
       "id": "task-1",
@@ -91,66 +70,31 @@
       "title": "Comments API",
       "priority": 1,
       "dependencies": [],
+      "scope": ["src/api/comments/", "migrations/", "tests/api/"],
+      "task": "Add paginated comments on posts as docs/plans/contracts/comments.md says. Creating needs a login; only the owner can delete.",
       "acceptance_criteria": [
-        "POST /api/posts/{id}/comments (auth required)",
-        "GET /api/posts/{id}/comments (public, paginated)",
-        "DELETE /api/comments/{id} (owner only)",
-        "Nested replies (1 level deep)"
+        { "id": "AC1", "description": "Anyone can list comments, page by page" },
+        { "id": "AC2", "description": "Deleting another user's comment gives 403" }
+      ],
+      "required_checks": [
+        { "id": "check-1", "criteria": ["AC1", "AC2"], "command": ["bun", "run", "test", "--", "tests/api/comments.test.ts"], "cwd": "." }
       ]
     },
     {
       "id": "task-2",
       "agent": "frontend",
-      "title": "Comment Section UI",
+      "title": "Comment section",
       "priority": 2,
       "dependencies": ["task-1"],
+      "scope": ["src/web/comments/", "tests/web/"],
+      "task": "Show, add and delete comments as docs/plans/contracts/comments.md says.",
       "acceptance_criteria": [
-        "Comment list with pagination (load more)",
-        "Add comment form (auth required)",
-        "Reply to comment",
-        "Delete own comment",
-        "Real-time count update"
+        { "id": "AC1", "description": "A new comment appears without a page reload" }
+      ],
+      "required_checks": [
+        { "id": "check-2", "criteria": ["AC1"], "command": ["bun", "run", "test", "--", "tests/web/comments.test.ts"], "cwd": "." }
       ]
     }
   ]
-}
-```
-
-## Example 3: Standards-Aligned Delivery Plan
-
-**Input**: "Plan this enterprise release with risk and governance considerations"
-
-**Output**:
-```json
-{
-  "project_name": "Enterprise Release Plan",
-  "architecture_decisions": [
-    {
-      "decision": "Use phased rollout with feature flags",
-      "rationale": "Reduces operational risk during release",
-      "alternatives_considered": ["big bang release", "tenant-by-tenant rollout"]
-    }
-  ],
-  "project_controls": {
-    "iso_21500": {
-      "scope_defined": true,
-      "stakeholders_identified": ["product", "security", "operations"],
-      "dependencies_mapped": true
-    },
-    "iso_31000": {
-      "top_risks": [
-        "migration rollback failure",
-        "auth regression on legacy users"
-      ],
-      "treatments": [
-        "pre-release restore drill",
-        "shadow auth validation"
-      ]
-    },
-    "iso_38500": {
-      "decision_owner": "engineering manager",
-      "approval_required_for": ["prod migration", "feature-flag enablement"]
-    }
-  }
 }
 ```

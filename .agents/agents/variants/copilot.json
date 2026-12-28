@@ -1,0 +1,8 @@
+{
+  "$schema": "./agent-variant.schema.json",
+  "vendor": "copilot",
+  "destDir": ".github/agents",
+  "modelDefault": "inherit",
+  "toolsDefault": [],
+  "agents": {}
+}

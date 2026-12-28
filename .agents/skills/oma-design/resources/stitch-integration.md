@@ -5,99 +5,94 @@
 Google Stitch is an AI-powered UI design platform. Its MCP server enables
 coding agents to interact with design projects programmatically.
 
-Stitch MCP is **optional** — all 7 phases of the design workflow work
-without it. It adds visual preview and design extraction capabilities.
+Stitch MCP is **optional**. Design operations work without it; it adds
+visual preview and design extraction capabilities.
 
-## Prerequisites
+## Connection and Setup
 
-### Option A: API Key (Recommended — simplest)
-1. Go to [stitch.withgoogle.com](https://stitch.withgoogle.com/)
-2. Profile → Stitch Settings → API Keys → Create Key
-3. Set environment variable: `STITCH_API_KEY="your-key"`
+- Official remote MCP endpoint (direct HTTP): `https://stitch.googleapis.com/mcp`
+- Authentication: the client's Google OAuth/ADC where it supports Stitch,
+  otherwise a Stitch API key in the `X-Goog-Api-Key` header. Do not install a
+  third-party MCP proxy as the default or fallback.
+- Current steps: the [official Stitch MCP setup](https://stitch.withgoogle.com/docs/mcp/setup)
+  and, for `agy`, the [Antigravity MCP guide](https://antigravity.google/docs/mcp?tab=cli).
 
-### Option B: OAuth (Google Cloud)
-```bash
-npx @_davideast/stitch-mcp init
-```
-The wizard handles gcloud auth, API enablement, and MCP config.
+When the user requests Stitch and its tools are unavailable:
+1. Resolve the MCP client from the current runtime or existing config. Ask only
+   if it cannot be determined; preserve other MCP server entries.
+2. Run the official steps when setup is authorized; do not stop at displaying
+   commands. Reuse existing credentials. The user completes sign-in, consent,
+   project selection, or key creation
+   ([Stitch Settings](https://stitch.withgoogle.com/settings)). Without a browser
+   or interactive terminal, give them the command or link and resume afterwards.
+3. Keep keys in the client's private (global) config or its secret/environment
+   mechanism, never in committed files or design artifacts. Do not save a
+   one-time bearer token as a permanent header or assume generic DCR OAuth works.
+4. Reload the client's MCP server, discover its tools, and call `list_projects`.
+   An empty list is a successful connection. Report missing permissions instead
+   of claiming a connection.
 
-### Option C: Manual gcloud
-```bash
-gcloud auth application-default login
-gcloud config set project <PROJECT_ID>
-gcloud beta services mcp enable stitch.googleapis.com --project=<PROJECT_ID>
-```
+Client notes:
+- `agy`: use `authProviderType: "google_credentials"` with Google Cloud ADC; the
+  account that runs `agy` does not replace it. Antigravity takes `serverUrl` or
+  `url` for remote servers, not `httpUrl`.
+- Codex: map the header to an environment variable with `env_http_headers`, so
+  the key stays out of the file
+  ([Codex MCP configuration](https://developers.openai.com/codex/mcp)).
 
-## MCP Client Configuration
+## Tool Discovery
 
-### Claude Code
-```bash
-claude mcp add stitch -e STITCH_API_KEY=YOUR_KEY -- npx @_davideast/stitch-mcp proxy
-```
+The server's tool set changes and MCP tool names may be prefixed. Before calling:
+1. Use the runtime's tool discovery or MCP tool listing mechanism.
+2. Match tools by suffix (`list_projects`, `get_screen`, `download_file`, ...).
+3. Use the discovered names and input schemas, and only tools exposed by the
+   connected official server.
 
-### Cursor / VS Code (.cursor/mcp.json or .vscode/mcp.json)
-```json
-{
-  "mcpServers": {
-    "stitch": {
-      "command": "npx",
-      "args": ["@_davideast/stitch-mcp", "proxy"],
-      "env": { "STITCH_API_KEY": "YOUR_KEY" }
-    }
-  }
-}
-```
+The tool names below are hints for that lookup. A tool the server does not
+expose is a capability limit to report.
 
-## Namespace Discovery
+## Operations
 
-MCP tool names may be prefixed. Before calling, discover the prefix:
-1. Call `list_tools` to enumerate available tools
-2. Look for tools containing "list_projects", "get_screen", etc.
-3. Use the discovered prefix (e.g., `mcp_stitch:list_projects`)
+Uploading, creating, applying, generating, and editing change the user's
+Stitch project. Perform them only as part of the requested Stitch operation.
 
-## Tool Mapping by Workflow Phase
+### Carry DESIGN.md into Stitch (preferred when present)
 
-### Phase 2: EXTRACT
-| Step | Tool | Input |
-|------|------|-------|
-| Find projects | `list_projects` | filter: "view=owned" |
-| Get design theme | `get_project` | resource name → designTheme object |
-| List screens | `list_screens` | numeric project ID |
-| Download HTML | `get_screen_code` | projectId, screenId |
-| Download screenshot | `get_screen_image` | projectId, screenId (returns base64 PNG) |
+When the server exposes the DESIGN.md design-system tools, use them so Stitch
+screens follow the project's visual contract instead of a prompt paraphrase:
 
-### Phase 4: PROPOSE
-| Step | Tool | Input |
-|------|------|-------|
-| Generate concept | `generate_screen_from_text` | text prompt + design context |
-| Generate variants | `generate_variants` | existing screen ID |
-| Preview | `get_screen_image` | for visual comparison |
+1. `upload_design_md`: upload the project's `DESIGN.md` to the Stitch project.
+2. `create_design_system_from_design_md`: create the design system from that
+   upload, immediately after it.
+3. `apply_design_system`: restyle existing screens to a design system;
+   `list_design_systems` gives its identifier.
 
-### Phase 5: GENERATE
-| Step | Tool | Input |
-|------|------|-------|
-| Build site | `build_site` | projectId + routes: [{screenId, route}] |
-| Get page HTML | `get_screen_code` | per route |
+`DESIGN.md` stays the source of truth; the Stitch design system is derived
+from it. Without these tools, pass the relevant `DESIGN.md` decisions in the
+generation prompt.
 
-## Available Tools
+### Extract existing design context
 
-### Upstream (proxy + direct)
-| Tool | Description |
-|------|-------------|
-| `list_projects` | List all accessible Stitch projects |
-| `get_project` | Get project details (including designTheme) |
-| `list_screens` | List screens within a project |
-| `get_screen` | Get screen metadata and download URLs |
-| `generate_screen_from_text` | Generate new screen from text prompt |
-| `edit_screens` | Edit existing screens via text prompt |
-| `generate_variants` | Generate design variants of a screen |
+- Find the project: `list_projects`.
+- Read project details, including its design theme: `get_project`.
+- List screens: `list_screens`.
+- Retrieve a screen's HTML or screenshot: `get_screen`, then the server's
+  file-download tool (`download_file`) with the file resource name from the
+  screen's HTML or screenshot entry. Fetch a download URL directly only when
+  no download tool is exposed; those URLs need credentials and can return a
+  JSON wrapper instead of the file.
 
-### Virtual (proxy only)
-| Tool | Description |
-|------|-------------|
-| `build_site` | Map screens to routes, fetch HTML in parallel |
-| `get_screen_code` | Retrieve screen + download HTML content |
-| `get_screen_image` | Retrieve screen + download screenshot as base64 |
+### Explore a requested direction
+
+- Generate a concept: `generate_screen_from_text` with the text prompt and
+  design context.
+- Generate variants of an existing screen: `generate_variants`.
+- Revise existing screens: `edit_screens`.
+- Preview: download the screenshot for visual comparison.
+
+### Retrieve implementation references
+
+Download each needed screen's HTML and map screens to site routes locally.
 
 ## Without Stitch
 
@@ -107,15 +102,14 @@ All workflow phases function without Stitch MCP:
 |-------|-------------|----------------|
 | EXTRACT | API-based token extraction | Manual URL HTML/CSS analysis or skip |
 | PROPOSE | Visual screen generation + screenshots | Text-based concept descriptions |
-| GENERATE | build_site + get_screen_code | Direct code generation from DESIGN.md |
+| GENERATE | Download screen HTML and map routes locally | Direct code generation from DESIGN.md |
 
 ## Troubleshooting
 
-```bash
-# Verify configuration
-npx @_davideast/stitch-mcp doctor --verbose
-
-# Full reset
-npx @_davideast/stitch-mcp logout --force --clear-config
-npx @_davideast/stitch-mcp init
-```
+Use the client's MCP status/logs and a `list_projects` call to diagnose
+the connection. For ADC errors, rerun `gcloud auth application-default login`
+and check the quota project, Stitch MCP API enablement, and IAM permissions.
+For missing/invalid API keys, reopen Stitch Settings and update the private
+client config's `X-Goog-Api-Key` header or its environment mapping.
+If the client cannot reconnect in the current session, report that a
+reload is needed; do not claim verification until `list_projects` succeeds.
